@@ -60,6 +60,17 @@ export function describeRouterError(payload: unknown): string | null {
   return null;
 }
 
+function transportError(error: unknown, timeoutMs: number, requestId: string | null): LyriaError {
+  const timedOut = error instanceof Error && error.name === "TimeoutError";
+  return new LyriaError(
+    timedOut
+      ? `Router did not respond within ${Math.round(timeoutMs / 1000)} seconds.`
+      : `Could not reach Router: ${error instanceof Error ? error.message : String(error)}`,
+    timedOut ? 504 : 502,
+    requestId,
+  );
+}
+
 export async function generateSong({
   prompt,
   apiKey,
@@ -82,18 +93,18 @@ export async function generateSong({
       signal: AbortSignal.timeout(timeoutMs),
     });
   } catch (error) {
-    const timedOut = error instanceof Error && error.name === "TimeoutError";
-    throw new LyriaError(
-      timedOut
-        ? `Router did not respond within ${Math.round(timeoutMs / 1000)} seconds.`
-        : `Could not reach Router: ${error instanceof Error ? error.message : String(error)}`,
-      timedOut ? 504 : 502,
-    );
+    throw transportError(error, timeoutMs, null);
   }
 
   const requestId = response.headers.get("x-comfy-request-id");
   const creditsUsed = response.headers.get("x-comfy-credits-used");
-  const text = await response.text();
+  let text: string;
+  try {
+    // The timeout signal also covers the body, which can stall after the headers arrive.
+    text = await response.text();
+  } catch (error) {
+    throw transportError(error, timeoutMs, requestId);
+  }
   let payload: unknown = null;
   try {
     payload = text ? JSON.parse(text) : null;

@@ -29,11 +29,17 @@ Run the tests (a mocked Router response, no credits used) with `npm test`.
 
 ## Deploy
 
+Set the environment variables before the first deployment. Vercel applies variables only to new deployments, so a deployment made before they exist keeps refusing generation until you redeploy.
+
 ```bash
-vercel deploy
+vercel link
+vercel env add COMFY_API_KEY production
+vercel env add DEMO_PASSCODE production
+# For production Router: vercel env add COMFY_API_BASE production
+vercel deploy --prod
 ```
 
-Add `COMFY_API_KEY`, `DEMO_PASSCODE` and, for production Router, `COMFY_API_BASE` in the Vercel project's environment variables. Keep keys in the Vercel project env, never in git.
+You can also add them in the Vercel project's environment variable settings; redeploy afterwards. Keep keys in the Vercel project env, never in git.
 
 A deployment spends Comfy credits from the configured account: every successful song is billed as one song, whatever its length. Share the passcode only with people who should be able to spend those credits.
 

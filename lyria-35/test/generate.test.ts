@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { handleGenerate, type GenerateEnv } from "../lib/generate-handler.ts";
-import { findAudioBlock, lyriaUrl } from "../lib/lyria.ts";
+import { findAudioBlock, generateSong, LyriaError, lyriaUrl } from "../lib/lyria.ts";
 import { clientIp, passcodeMatches, RateLimiter } from "../lib/protection.ts";
 
 const MP3 = Buffer.from("ID3\u0004\u0000fake-mp3-frames");
@@ -86,6 +86,23 @@ test("Router HTTP errors surface status and message", async () => {
   const payload = await response.json();
   assert.match(payload.error, /HTTP 402: insufficient credits/);
   assert.equal(payload.requestId, "req-9");
+});
+
+test("a Router body that stalls past the timeout maps to 504 with the request ID", async () => {
+  const fetchImpl = (async (_url: string | URL | Request, init?: RequestInit) => {
+    const signal = init?.signal as AbortSignal;
+    const body = new ReadableStream({
+      start(controller) {
+        signal.addEventListener("abort", () => controller.error(signal.reason));
+      },
+    });
+    return new Response(body, { headers: { "x-comfy-request-id": "req-slow" } });
+  }) as typeof fetch;
+  await assert.rejects(
+    generateSong({ prompt: "song", apiKey: "test-key", fetchImpl, timeoutMs: 20 }),
+    (error: unknown) =>
+      error instanceof LyriaError && error.status === 504 && error.requestId === "req-slow" && /did not respond/.test(error.message),
+  );
 });
 
 test("non-completed status and missing audio are failures", async () => {
