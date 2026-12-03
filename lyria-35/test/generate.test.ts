@@ -98,11 +98,17 @@ test("a Router body that stalls past the timeout maps to 504 with the request ID
     });
     return new Response(body, { headers: { "x-comfy-request-id": "req-slow" } });
   }) as typeof fetch;
-  await assert.rejects(
-    generateSong({ prompt: "song", apiKey: "test-key", fetchImpl, timeoutMs: 20 }),
-    (error: unknown) =>
-      error instanceof LyriaError && error.status === 504 && error.requestId === "req-slow" && /did not respond/.test(error.message),
-  );
+  // AbortSignal.timeout() unrefs its timer; hold the event loop open so node:test does not cancel the test first.
+  const keepAlive = setTimeout(() => {}, 10_000);
+  try {
+    await assert.rejects(
+      generateSong({ prompt: "song", apiKey: "test-key", fetchImpl, timeoutMs: 20 }),
+      (error: unknown) =>
+        error instanceof LyriaError && error.status === 504 && error.requestId === "req-slow" && /did not respond/.test(error.message),
+    );
+  } finally {
+    clearTimeout(keepAlive);
+  }
 });
 
 test("non-completed status and missing audio are failures", async () => {
